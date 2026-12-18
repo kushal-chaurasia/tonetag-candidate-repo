@@ -1,20 +1,39 @@
 package main
 
-// TODO (candidate): create exactly ONE order per idempotency key, even under retries and
-// simultaneous duplicates, and return the same response every time.
+// Candidate template: implement OrderAPI.CreateOrder.
+//
+// Goal: create exactly ONE order per idempotency key, even under retries and simultaneous
+// duplicates, and return the same response every time.
 //
 // Keep the type/method signatures and the Response shape: tests and driver use them.
-// Requests: CreateOrder(idempotencyKey string, payload Payload) (Response, error)
-//   Payload is {MerchantID, Item, Qty}. Qty must be a positive integer.
-// Response: Status (HTTP-style int) and Body (map[string]string).
-//   Success: 201 {"order_id", "status": "CREATED"}
-//   Validation: 400 {"error": ...}; key reused with different payload: 422 {"error": ...}
-// An error return means the call failed without a response (e.g. the store crashed).
+//
+// Request
+//   CreateOrder(idempotencyKey string, payload Payload) (Response, error)
+//   Payload is {MerchantID, Item, Qty}.
+//
+// Expected responses
+//   201 {"order_id": <string>, "status": "CREATED"}
+//       New order created, OR the same key + same payload seen again (replay).
+//       A replay must return the identical order_id/body as the first call.
+//   400 {"error": <string>}
+//       Validation failure: empty idempotency key, empty MerchantID or Item, Qty <= 0.
+//       Nothing must be written to the store.
+//   422 {"error": <string>}
+//       Same idempotency key reused with a DIFFERENT payload. Do not create or change anything.
+//   error return (non-nil)
+//       The store failed without a response (e.g. crash after write). A later retry with the
+//       same key must still result in exactly one order and a 201.
+//
+// Things to think about (see PROBLEM.md)
+//   - Simultaneous duplicates of the same key (goroutines / processes)
+//   - Process dying after the order was written but before responding
+//   - What if the store has no unique index? (chaos.json: store.unique_index = false)
+//   - Read store.go for the store API and the Order struct; Order.IdempotencyKey must be the real key.
 
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"time"
+	"errors"
 )
 
 // Response is the HTTP-style result of CreateOrder.
@@ -23,6 +42,7 @@ type Response struct {
 	Body   map[string]string
 }
 
+// newID returns a random hex id you may use for order ids.
 func newID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
@@ -39,16 +59,7 @@ func NewOrderAPI(store *OrderStore) *OrderAPI {
 	return &OrderAPI{store: store}
 }
 
-// CreateOrder is the naive starter: every call creates a new order. This is the bug to fix.
+// CreateOrder: TODO (candidate).
 func (a *OrderAPI) CreateOrder(idempotencyKey string, payload Payload) (Response, error) {
-	order := Order{
-		OrderID:        newID(),
-		IdempotencyKey: newID(),
-		Payload:        payload,
-		CreatedAt:      float64(time.Now().UnixNano()) / 1e9,
-	}
-	if err := a.store.InsertOrder(order); err != nil {
-		return Response{}, err
-	}
-	return Response{Status: 201, Body: map[string]string{"order_id": order.OrderID, "status": "CREATED"}}, nil
+	return Response{}, errors.New("not implemented")
 }
