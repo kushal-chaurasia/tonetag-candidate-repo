@@ -1,0 +1,5 @@
+{
+  "store.latency_ms": 10,
+  "store.unique_index": true,
+  "store.crash_after_write": false
+}
